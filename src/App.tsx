@@ -148,7 +148,12 @@ const CurveOSShell: React.FC = () => {
 
   const opticalFilter = buildOpticalFilterStyle(settings.colour);
   const tintOverlay = getOpticalTintOverlay(settings.colour);
-  const isNativeCamOn = Boolean(nativeCameraActive && settings.mode === 'ar' && settings.ar.backgroundId === 'live-camera');
+  const isNativeCamOn = Boolean(
+    nativeCameraActive &&
+      (settings.mode === 'ar' ||
+        settings.mode === 'sports' ||
+        (settings.mode === 'vr' && settings.vr.passthroughMode !== 'immersive' && settings.vr.environmentDimmer < 100)),
+  );
 
   return (
     <div
@@ -156,6 +161,7 @@ const CurveOSShell: React.FC = () => {
       data-mode={settings.mode}
       data-polarity={settings.ar.surfacePolarity}
       data-native-camera={isNativeCamOn ? 'true' : 'false'}
+      data-gyro={settings.vr.gyroAnchoring ? 'true' : 'false'}
     >
       <div className="curveos-optics-layer" style={{ filter: isNativeCamOn ? 'none' : opticalFilter }}>
         <div style={{ opacity: settings.mode === 'vr' ? 0 : 1, transition: 'opacity 320ms ease', pointerEvents: 'none' }}>

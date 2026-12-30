@@ -122,6 +122,9 @@ export interface VRConfig {
   ambientHorizon: 'sanctuary-dusk' | 'slate-horizon';
   panelCurveDegrees: number; // 8 - 26
   showOrbitDock: boolean;
+  passthroughMode: 'passthrough' | 'blended' | 'immersive';
+  environmentDimmer: number; // 0 (100% live camera) .. 100 (100% VR sanctuary)
+  gyroAnchoring: boolean;
 }
 
 export interface InteractionConfig {
@@ -131,6 +134,8 @@ export interface InteractionConfig {
   showHoldReadout: boolean;
   audioFeedback: boolean;
   handTrackingPreferred: boolean;
+  mirrorHandX: boolean;
+  pinchGesturesEnabled: boolean;
 }
 
 export interface SystemControlsState {

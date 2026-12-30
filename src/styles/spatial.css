@@ -10,7 +10,8 @@
   background: transparent !important;
 }
 
-.curveos-shell[data-native-camera='true'] .ar-backdrop {
+.curveos-shell[data-native-camera='true'] .ar-backdrop,
+.curveos-shell[data-native-camera='true'] .vr-backdrop {
   background: transparent !important;
 }
 
@@ -215,7 +216,7 @@
 }
 
 .windar-stage.vr-stage {
-  perspective: 1350px;
+  perspective: 1120px;
 }
 
 .windar-assembly {
@@ -223,11 +224,15 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  transition: transform var(--dur-med) var(--ease-spatial);
+  transition: transform 90ms linear;
 }
 
 .windar-assembly.vr-assembly {
   transform-style: preserve-3d;
+}
+
+.curveos-shell[data-mode='vr'][data-gyro='true'] .windar-assembly.vr-assembly {
+  transform: rotateY(calc(var(--xr-yaw, 0deg) * -0.45)) rotateX(calc(var(--xr-pitch, 0deg) * 0.35));
 }
 
 .windar-displays-row {
@@ -800,22 +805,24 @@
   color: var(--text-secondary);
 }
 
-/* AR Placement Anchor Indicator */
+/* Spatial Camera, Hand Tracking & Android XR Control Dock */
 .placement-anchor-reticle {
   position: fixed;
-  bottom: 16px;
-  left: 16px;
-  z-index: 120;
+  bottom: 12px;
+  left: 12px;
+  z-index: 160;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--glass-bg);
-  border: 1px solid var(--border-optical-subtle);
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100vw - 24px);
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(8, 13, 21, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   font-family: var(--font-mono);
   font-size: 9.5px;
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 /* Boot Splash */

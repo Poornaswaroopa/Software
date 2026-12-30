@@ -1,12 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { SysIcon } from '../components/Icons';
-import { HoldAction } from '../interaction/HoldAction';
 import { useOS } from '../state/OSContext';
 
 /**
  * AR Mode Backdrop Stage.
- * Preserves transparent passthrough experience via real getUserMedia camera OR
- * clearly marked replaceable simulated backgrounds (Studio / Terrace / Custom image).
+ * Preserves transparent passthrough experience via native Android Camera2,
+ * Web getUserMedia, OR clearly labeled replaceable simulated scenes.
  */
 export const ARModeBackdrop: React.FC = () => {
   const { settings, liveCameraStream, nativeCameraActive } = useOS();
@@ -55,55 +54,123 @@ export const ARModeBackdrop: React.FC = () => {
   );
 };
 
+/**
+ * Compact bottom spatial hardware control dock visible in AR and VR modes.
+ * Provides direct 1-tap controls for Live Camera, Lens Flip (Rear/Front),
+ * on-device MediaPipe Hand Tracking, Android XR Passthrough Dimmer, and Recenter.
+ */
 export const ARPlacementOverlay: React.FC = () => {
-  const { settings, updateSettings, liveCameraStream, nativeCameraActive, enableLiveCamera, disableLiveCamera } = useOS();
-  if (settings.mode !== 'ar') return null;
+  const {
+    settings,
+    updateSettings,
+    liveCameraStream,
+    nativeCameraActive,
+    cameraFacing,
+    handTrackingActive,
+    handDetected,
+    enableLiveCamera,
+    disableLiveCamera,
+    flipCamera,
+    enableHandTracking,
+    disableHandTracking,
+    recenterSpatial,
+  } = useOS();
 
-  const isLive = Boolean((liveCameraStream || nativeCameraActive) && settings.ar.backgroundId === 'live-camera');
+  const isLive = Boolean(liveCameraStream || nativeCameraActive);
+  const isVR = settings.mode === 'vr';
 
   return (
-    <div className="placement-anchor-reticle">
+    <div className="placement-anchor-reticle" role="region" aria-label="Spatial Camera and Hand Controls">
       <span className={`source-honesty-dot ${isLive ? 'live' : 'sim'}`} />
       <span>
-        {isLive
-          ? 'LIVE CAMERA (NO SLAM)'
-          : `SIMULATED AR FEED · ${settings.ar.backgroundId.toUpperCase()}`}
+        {isVR
+          ? isLive
+            ? `XR CAM (${cameraFacing.toUpperCase()})`
+            : 'VR SIM'
+          : isLive
+            ? `CAM LIVE (${cameraFacing.toUpperCase()})`
+            : `SIM · ${settings.ar.backgroundId.toUpperCase()}`}
       </span>
-      {settings.ar.showPlacementAnchor && (
+
+      <span className="topbar-sep" />
+      <button
+        id="btn-toggle-camera"
+        type="button"
+        className={`app-btn ${isLive ? 'active' : ''}`}
+        style={{ height: 22, padding: '0 8px', fontSize: 9.5 }}
+        onClick={() => (isLive ? disableLiveCamera() : void enableLiveCamera())}
+      >
+        <SysIcon.Camera size={11} />
+        {isLive ? 'Cam Off' : 'Camera'}
+      </button>
+
+      {isLive && (
+        <button
+          id="btn-flip-camera"
+          type="button"
+          className="app-btn"
+          style={{ height: 22, padding: '0 7px', fontSize: 9.5 }}
+          onClick={flipCamera}
+          title="Switch rear/front camera lens"
+        >
+          <SysIcon.Refresh size={10} />
+          {cameraFacing === 'back' ? 'Front' : 'Rear'}
+        </button>
+      )}
+
+      <span className="topbar-sep" />
+      <button
+        id="btn-toggle-hand"
+        type="button"
+        className={`app-btn ${handTrackingActive ? 'active' : 'primary'}`}
+        style={{ height: 22, padding: '0 8px', fontSize: 9.5 }}
+        onClick={() => (handTrackingActive ? disableHandTracking() : enableHandTracking())}
+      >
+        <span
+          className={`source-honesty-dot ${handTrackingActive ? (handDetected ? 'live' : 'sim') : ''}`}
+          style={!handTrackingActive ? { background: 'rgba(255,255,255,0.4)' } : undefined}
+        />
+        <SysIcon.Hand size={11} />
+        {handTrackingActive ? (handDetected ? 'Hand Live' : 'Scanning') : 'Hand Track'}
+      </button>
+
+      {isVR && (
         <>
           <span className="topbar-sep" />
-          <span>
-            Offset {settings.ar.placementOffsetCm.x >= 0 ? '+' : ''}
-            {settings.ar.placementOffsetCm.x}cm, {settings.ar.placementOffsetCm.y >= 0 ? '+' : ''}
-            {settings.ar.placementOffsetCm.y}cm
-          </span>
-          <HoldAction
-            label="Reset Anchor"
-            onActivate={() =>
-              updateSettings((p) => ({
-                ...p,
-                ar: { ...p.ar, placementOffsetCm: { x: 0, y: 0 } },
-              }))
-            }
-            showInlineBadge={false}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }} title="Android XR Passthrough vs Immersion dimmer">
+            <span style={{ fontSize: 8.5, color: 'var(--text-muted)' }}>DIM</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={settings.vr.passthroughMode === 'immersive' ? 100 : settings.vr.passthroughMode === 'passthrough' ? 0 : settings.vr.environmentDimmer}
+              className="curve-slider"
+              style={{ width: 64 }}
+              aria-label="VR Passthrough Dimmer"
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                updateSettings((p) => ({
+                  ...p,
+                  vr: {
+                    ...p.vr,
+                    passthroughMode: v === 0 ? 'passthrough' : v === 100 ? 'immersive' : 'blended',
+                    environmentDimmer: v,
+                  },
+                }));
+              }}
+            />
+          </div>
+          <button
+            id="btn-vr-recenter"
+            type="button"
             className="app-btn"
-            style={{ height: 20, padding: '0 6px', fontSize: 9 }}
+            style={{ height: 22, padding: '0 7px', fontSize: 9.5 }}
+            onClick={recenterSpatial}
           >
-            Center
-          </HoldAction>
+            Recenter
+          </button>
         </>
       )}
-      <span className="topbar-sep" />
-      <HoldAction
-        label={isLive ? 'Use Simulated Feed' : 'Try Live Camera'}
-        onActivate={() => (isLive ? disableLiveCamera() : void enableLiveCamera())}
-        showInlineBadge={false}
-        className="app-btn"
-        style={{ height: 20, padding: '0 7px', fontSize: 9 }}
-      >
-        <SysIcon.Camera size={10} />
-        {isLive ? 'Sim Feed' : 'Camera'}
-      </HoldAction>
     </div>
   );
 };

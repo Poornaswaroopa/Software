@@ -56,6 +56,14 @@ export const SettingsApp: React.FC = () => {
     openApp,
     enableLiveCamera,
     disableLiveCamera,
+    flipCamera,
+    cameraFacing,
+    handTrackingActive,
+    handDetected,
+    handStatus,
+    enableHandTracking,
+    disableHandTracking,
+    recenterSpatial,
     liveCameraStream,
     setDeviceOrientation,
     toggleStoreInstall,
@@ -648,8 +656,85 @@ export const SettingsApp: React.FC = () => {
             <div>
               <div className="setting-row">
                 <div>
+                  <div className="setting-title">VR Camera View (Android XR Style)</div>
+                  <div className="setting-desc">Keep live rear/front camera visible behind curved 3D panels.</div>
+                </div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  {(['passthrough', 'blended', 'immersive'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`app-btn ${settings.vr.passthroughMode === m ? 'active' : ''}`}
+                      style={{ height: 22, fontSize: 9.5, textTransform: 'capitalize' }}
+                      onClick={() => {
+                        updateSettings((p) => ({
+                          ...p,
+                          vr: {
+                            ...p.vr,
+                            passthroughMode: m,
+                            environmentDimmer: m === 'passthrough' ? 0 : m === 'immersive' ? 100 : 28,
+                          },
+                        }));
+                        if (m !== 'immersive' && !nativeCameraActive && !liveCameraStream) {
+                          void enableLiveCamera();
+                        }
+                      }}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">Environment Dimmer</div>
+                  <div className="setting-desc">0% = full live camera · 100% = full Sanctuary horizon.</div>
+                </div>
+                <div style={{ width: 120, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={settings.vr.environmentDimmer}
+                    className="curve-slider"
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      updateSettings((p) => ({
+                        ...p,
+                        vr: {
+                          ...p.vr,
+                          passthroughMode: v === 0 ? 'passthrough' : v === 100 ? 'immersive' : 'blended',
+                          environmentDimmer: v,
+                        },
+                      }));
+                    }}
+                  />
+                  <span className="mono" style={{ fontSize: 9.5 }}>{settings.vr.environmentDimmer}%</span>
+                </div>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">Gyroscope Spatial Anchoring</div>
+                  <div className="setting-desc">3-DoF rotation vector shifts curved panels as you move your phone.</div>
+                </div>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  <button
+                    type="button"
+                    className={`app-btn ${settings.vr.gyroAnchoring ? 'active' : ''}`}
+                    style={{ height: 22, fontSize: 9.5 }}
+                    onClick={() => updateSettings((p) => ({ ...p, vr: { ...p.vr, gyroAnchoring: !p.vr.gyroAnchoring } }))}
+                  >
+                    {settings.vr.gyroAnchoring ? 'On' : 'Off'}
+                  </button>
+                  <button type="button" className="app-btn" style={{ height: 22, fontSize: 9.5 }} onClick={recenterSpatial}>
+                    Recenter
+                  </button>
+                </div>
+              </div>
+              <div className="setting-row">
+                <div>
                   <div className="setting-title">VR Horizon Sanctuary</div>
-                  <div className="setting-desc">Select distinct backdrop for virtual mode.</div>
+                  <div className="setting-desc">Select backdrop blended behind dimmed/immersive VR.</div>
                 </div>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button
@@ -689,19 +774,6 @@ export const SettingsApp: React.FC = () => {
               </div>
               <div className="setting-row">
                 <div>
-                  <div className="setting-title">Pointer Horizon Parallax</div>
-                  <div className="setting-desc">Subtle depth shift matching pointer/head simulation.</div>
-                </div>
-                <button
-                  type="button"
-                  className={`app-btn ${settings.vr.depthParallax ? 'active' : ''}`}
-                  onClick={() => updateSettings((p) => ({ ...p, vr: { ...p.vr, depthParallax: !p.vr.depthParallax } }))}
-                >
-                  {settings.vr.depthParallax ? 'On' : 'Off'}
-                </button>
-              </div>
-              <div className="setting-row">
-                <div>
                   <div className="setting-title">WebXR VR Capability Check</div>
                   <div className="setting-desc">{xrProbeMessage ?? 'Query runtime for immersive-vr support.'}</div>
                 </div>
@@ -719,23 +791,80 @@ export const SettingsApp: React.FC = () => {
           {activeSettingsSection === 'interaction' && (
             <div>
               <div className="app-banner info" style={{ marginBottom: 8, borderRadius: 6 }}>
-                <span>Mandatory 5.0s Hold Duration is locked by CURVEOS safety spec to prevent accidental activation.</span>
+                <span>Mandatory 5.0s Hold Duration is locked. Point index finger to dwell 5s; pinch thumb+index to drag/scroll/slide.</span>
               </div>
               <div className="setting-row">
                 <div>
-                  <div className="setting-title">Forefinger Tracking Source</div>
+                  <div className="setting-title">On-Device Hand Tracking (MediaPipe)</div>
                   <div className="setting-desc">
-                    {capabilities.handTrackingHardware === 'webxr-capable'
-                      ? 'WebXR hand API available (simulated until XR session starts).'
-                      : 'Hardware hand tracker unavailable — Mouse Simulation Mode active.'}
+                    {handTrackingActive
+                      ? `${handDetected ? 'Hand detected' : 'Scanning…'} · ${handStatus}`
+                      : isAndroidNative()
+                        ? 'Bundled offline hand_landmarker.task ready (Rear/Front Camera2).'
+                        : 'Requires CURVEOS.apk on Android for native MediaPipe tracking.'}
                   </div>
                 </div>
-                <span className="window-badge sim">Sim Active</span>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button
+                    type="button"
+                    className={`app-btn ${handTrackingActive ? 'active' : 'primary'}`}
+                    style={{ height: 22, fontSize: 9.5 }}
+                    onClick={() => (handTrackingActive ? disableHandTracking() : enableHandTracking())}
+                  >
+                    {handTrackingActive ? 'Stop Hand' : 'Start Hand'}
+                  </button>
+                  {isAndroidNative() && (
+                    <button
+                      type="button"
+                      className="app-btn"
+                      style={{ height: 22, fontSize: 9.5 }}
+                      onClick={flipCamera}
+                    >
+                      Cam: {cameraFacing === 'back' ? 'Rear' : 'Front'}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">Pinch Gestures (Thumb + Index)</div>
+                  <div className="setting-desc">Drag floating window titlebars, slide sliders, and scroll lists.</div>
+                </div>
+                <button
+                  type="button"
+                  className={`app-btn ${settings.interaction.pinchGesturesEnabled ? 'active' : ''}`}
+                  onClick={() =>
+                    updateSettings((p) => ({
+                      ...p,
+                      interaction: { ...p.interaction, pinchGesturesEnabled: !p.interaction.pinchGesturesEnabled },
+                    }))
+                  }
+                >
+                  {settings.interaction.pinchGesturesEnabled ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+              <div className="setting-row">
+                <div>
+                  <div className="setting-title">Mirror Hand X Axis</div>
+                  <div className="setting-desc">Toggle if front camera moves cursor opposite your hand.</div>
+                </div>
+                <button
+                  type="button"
+                  className={`app-btn ${settings.interaction.mirrorHandX ? 'active' : ''}`}
+                  onClick={() =>
+                    updateSettings((p) => ({
+                      ...p,
+                      interaction: { ...p.interaction, mirrorHandX: !p.interaction.mirrorHandX },
+                    }))
+                  }
+                >
+                  {settings.interaction.mirrorHandX ? 'Mirrored' : 'Normal'}
+                </button>
               </div>
               <div className="setting-row">
                 <div>
                   <div className="setting-title">Hold Trigger Method</div>
-                  <div className="setting-desc">Press & Hold (default mouse sim) or Hover Dwell (hands-free sim).</div>
+                  <div className="setting-desc">Hover Dwell enables hands-free forefinger pointing.</div>
                 </div>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button

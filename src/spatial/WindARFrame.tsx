@@ -203,10 +203,12 @@ export const WindARFrame: React.FC = () => {
                       </div>
 
                       <div className="home-mode-readout">
-                        <span className={`source-honesty-dot ${isLiveCam && !isVR ? 'live' : 'sim'}`} />
+                        <span className={`source-honesty-dot ${isLiveCam ? 'live' : 'sim'}`} />
                         <span>
                           {isVR
-                            ? 'VR SANCTUARY'
+                            ? isLiveCam
+                              ? 'ANDROID XR PASSTHROUGH'
+                              : 'VR SANCTUARY'
                             : isLiveCam
                               ? 'AR PASSTHROUGH'
                               : 'WINDAR SIM'}

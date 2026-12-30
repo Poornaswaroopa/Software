@@ -27,12 +27,16 @@ import {
   getNativeDeviceInfo,
   isAndroidNative,
   type NativeDeviceInfo,
+  recenterAndroidSpatial,
   setAndroidBrightness,
   setAndroidMuted,
   setAndroidOrientation,
   setAndroidVolume,
   startAndroidCamera,
+  startAndroidHandTracking,
   stopAndroidCamera,
+  stopAndroidHandTracking,
+  switchAndroidCameraFacing,
 } from '../hal/androidBridge';
 import { requestPassthroughCamera, stopPassthroughCamera } from '../hal/camera';
 import { probeHardwareCapabilities } from '../hal/capabilities';
@@ -46,6 +50,10 @@ interface OSContextValue {
   capabilities: HardwareCapabilities;
   nativeDevice: NativeDeviceInfo | null;
   nativeCameraActive: boolean;
+  cameraFacing: 'back' | 'front';
+  handTrackingActive: boolean;
+  handDetected: boolean;
+  handStatus: string;
   windows: WindowInstance[];
   focusedWindowId: string | null;
   quickSettingsOpen: boolean;
@@ -71,8 +79,13 @@ interface OSContextValue {
   setColourPanelOpen: (open: boolean) => void;
   setActiveSettingsSection: (section: SettingsSection) => void;
   pushToast: (title: string, detail?: string, tone?: ToastNotice['tone']) => void;
-  enableLiveCamera: () => Promise<void>;
+  enableLiveCamera: (facing?: 'back' | 'front') => Promise<void>;
   disableLiveCamera: () => void;
+  flipCamera: () => void;
+  enableHandTracking: () => void;
+  disableHandTracking: () => void;
+  setHandDetected: (detected: boolean) => void;
+  recenterSpatial: () => void;
   refreshNativeDeviceInfo: () => void;
   setDeviceOrientation: (mode: 'landscape' | 'portrait' | 'sensor') => void;
   createVFSFolder: (parentId: string, name: string) => { ok: boolean; error?: string };
@@ -113,6 +126,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const [capabilities, setCapabilities] = useState<HardwareCapabilities>(INITIAL_CAPABILITIES);
   const [nativeDevice, setNativeDevice] = useState<NativeDeviceInfo | null>(() => getNativeDeviceInfo());
   const [nativeCameraActive, setNativeCameraActive] = useState(false);
+  const [cameraFacing, setCameraFacing] = useState<'back' | 'front'>('back');
+  const [handTrackingActive, setHandTrackingActive] = useState(false);
+  const [handDetected, setHandDetected] = useState(false);
+  const [handStatus, setHandStatus] = useState('Hand tracking off (touch/mouse active)');
   const [windows, setWindows] = useState<WindowInstance[]>([]);
   const [focusedWindowId, setFocusedWindowId] = useState<string | null>(null);
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
@@ -127,7 +144,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const refreshNativeDeviceInfo = useCallback(() => {
     const info = getNativeDeviceInfo();
-    if (info) setNativeDevice(info);
+    if (info) {
+      setNativeDevice(info);
+      setCameraFacing(info.cameraFacing || 'back');
+    }
   }, []);
 
   // Sync window resize
@@ -144,10 +164,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     void probeHardwareCapabilities().then(setCapabilities);
     if (isAndroidNative()) {
       refreshNativeDeviceInfo();
-      window.__onCurveOSCameraState = (active: boolean, message: string) => {
+      window.__onCurveOSCameraState = (active: boolean, message: string, facing?: string) => {
         setNativeCameraActive(active);
         setCameraStatus(message);
-        document.documentElement.classList.toggle('native-camera-on', active);
+        if (facing === 'front' || facing === 'back') setCameraFacing(facing);
         if (active) {
           setSettings((prev) => ({
             ...prev,
@@ -173,12 +193,33 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           },
         ]);
       };
+      window.__onCurveOSHandStatus = (active: boolean, message: string) => {
+        setHandTrackingActive(active);
+        setHandStatus(message);
+        if (!active) setHandDetected(false);
+        setToasts((prev) => [
+          ...prev.slice(-3),
+          {
+            id: `hand-${Date.now()}`,
+            title: active ? 'Hand Tracking Live' : 'Hand Tracking Off',
+            detail: message,
+            tone: active ? 'success' : 'info',
+            timestamp: Date.now(),
+          },
+        ]);
+      };
+      window.__onCurveOSSensorPose = (yawDeg: number, pitchDeg: number) => {
+        document.documentElement.style.setProperty('--xr-yaw', `${yawDeg.toFixed(2)}deg`);
+        document.documentElement.style.setProperty('--xr-pitch', `${pitchDeg.toFixed(2)}deg`);
+      };
       window.__onCurveOSDeviceStateChanged = () => {
         refreshNativeDeviceInfo();
       };
     }
     return () => {
       delete window.__onCurveOSCameraState;
+      delete window.__onCurveOSHandStatus;
+      delete window.__onCurveOSSensorPose;
       delete window.__onCurveOSDeviceStateChanged;
     };
   }, [refreshNativeDeviceInfo]);
@@ -198,15 +239,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }
   }, [settings]);
 
-  // Ensure native camera is hidden visually when leaving AR mode
+  // Keep native Camera2 transparent in BOTH AR Mode AND Android XR VR Passthrough/Blended modes!
   useEffect(() => {
-    if (nativeCameraActive) {
-      const showCam = settings.mode === 'ar' && settings.ar.backgroundId === 'live-camera';
-      document.documentElement.classList.toggle('native-camera-on', showCam);
-    } else {
-      document.documentElement.classList.remove('native-camera-on');
-    }
-  }, [nativeCameraActive, settings.mode, settings.ar.backgroundId]);
+    const showCam =
+      nativeCameraActive &&
+      (settings.mode === 'ar' ||
+        settings.mode === 'sports' ||
+        (settings.mode === 'vr' && settings.vr.passthroughMode !== 'immersive' && settings.vr.environmentDimmer < 100));
+    document.documentElement.classList.toggle('native-camera-on', Boolean(showCam));
+  }, [nativeCameraActive, settings.mode, settings.vr.passthroughMode, settings.vr.environmentDimmer]);
 
   useEffect(() => {
     const ok = savePersistedVFS(vfsNodes);
@@ -419,21 +460,23 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     pushToast('Returned to WindAR Home', 'Active windows minimized to task strip.', 'info');
   }, [settings.mode, pushToast]);
 
-  const enableLiveCamera = useCallback(async () => {
+  const enableLiveCamera = useCallback(async (facing?: 'back' | 'front') => {
     if (isAndroidNative()) {
-      const res = startAndroidCamera();
+      const targetFacing = facing ?? cameraFacing;
+      const res = startAndroidCamera(targetFacing);
       if (res.ok) {
         setNativeCameraActive(true);
+        setCameraFacing(targetFacing);
         document.documentElement.classList.add('native-camera-on');
         setSettings((prev) => ({
           ...prev,
           ar: { ...prev.ar, backgroundId: 'live-camera' },
         }));
-        setCameraStatus('Live Android Camera2 passthrough active (no SLAM)');
-        pushToast('Camera2 Connected', 'Real rear camera rendering behind WindAR interface.', 'success');
+        setCameraStatus(`Live Android Camera2 (${targetFacing === 'front' ? 'Front' : 'Rear'}) active`);
+        pushToast('Camera2 Connected', 'Real camera rendering behind transparent WindAR / Android XR view.', 'success');
       } else if (res.permissionRequested) {
         setCameraStatus('Requesting Android camera permission…');
-        pushToast('Permission Requested', 'Allow Camera permission to enable live AR passthrough.', 'info');
+        pushToast('Permission Requested', 'Allow Camera permission for live AR/VR passthrough.', 'info');
       } else {
         setCameraStatus(`Simulated feed (${res.reason ?? 'camera unavailable'})`);
         pushToast('Camera Unavailable — Simulation Kept', res.reason ?? 'Camera hardware unavailable.', 'warning');
@@ -457,10 +500,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       setCameraStatus(`Simulated feed (${res.reason ?? 'camera unavailable'})`);
       pushToast('Camera Unavailable — Simulation Kept', res.reason ?? 'No live camera detected.', 'warning');
     }
-  }, [pushToast]);
+  }, [cameraFacing, pushToast]);
 
   const disableLiveCamera = useCallback(() => {
     if (isAndroidNative()) {
+      stopAndroidHandTracking();
+      setHandTrackingActive(false);
+      setHandDetected(false);
       stopAndroidCamera();
       setNativeCameraActive(false);
       document.documentElement.classList.remove('native-camera-on');
@@ -475,6 +521,74 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     }));
     setCameraStatus('Simulated camera feed active');
   }, []);
+
+  const flipCamera = useCallback(() => {
+    if (!isAndroidNative()) {
+      pushToast('Android Feature', 'Rear/Front lens switching requires the CURVEOS Android APK.', 'warning');
+      return;
+    }
+    const res = switchAndroidCameraFacing();
+    if (res) {
+      setCameraFacing(res.facing);
+      // Hint front selfie mirroring off by default since TextureView mirrors visually
+      pushToast(res.ok ? 'Camera Flipped' : 'Flip Unavailable', res.message, res.ok ? 'info' : 'warning');
+    }
+  }, [pushToast]);
+
+  const enableHandTracking = useCallback(() => {
+    if (!isAndroidNative()) {
+      pushToast(
+        'Android APK Required',
+        'On-device MediaPipe hand tracking runs natively in CURVEOS.apk. Using mouse/touch hover dwell.',
+        'warning',
+      );
+      setSettings((prev) => ({
+        ...prev,
+        interaction: { ...prev.interaction, triggerMode: 'hover-dwell' },
+      }));
+      return;
+    }
+    const res = startAndroidHandTracking();
+    if (res.ok) {
+      setHandTrackingActive(true);
+      setNativeCameraActive(true);
+      setHandStatus('Show your index finger in camera view');
+      setSettings((prev) => ({
+        ...prev,
+        ar: { ...prev.ar, backgroundId: 'live-camera' },
+        interaction: { ...prev.interaction, triggerMode: 'hover-dwell' },
+      }));
+      pushToast(
+        'Hand Tracking Started',
+        'Point index finger at any app/button and hold 5s. Pinch thumb+index to drag windows or sliders.',
+        'success',
+      );
+    } else if (res.permissionRequested) {
+      setHandStatus('Requesting Android Camera permission…');
+      pushToast('Permission Needed', 'Grant Camera permission to start MediaPipe hand tracking.', 'info');
+    } else {
+      setHandStatus(res.reason ?? 'Hand tracking unavailable');
+      pushToast('Hand Tracking Failed', res.reason ?? 'Unable to initialize tracker.', 'warning');
+    }
+  }, [pushToast]);
+
+  const disableHandTracking = useCallback(() => {
+    if (isAndroidNative()) stopAndroidHandTracking();
+    setHandTrackingActive(false);
+    setHandDetected(false);
+    setHandStatus('Hand tracking off (touch/mouse active)');
+    setSettings((prev) => ({
+      ...prev,
+      interaction: { ...prev.interaction, triggerMode: 'press-hold' },
+    }));
+  }, []);
+
+  const recenterSpatial = useCallback(() => {
+    document.documentElement.style.setProperty('--xr-yaw', '0deg');
+    document.documentElement.style.setProperty('--xr-pitch', '0deg');
+    if (isAndroidNative()) recenterAndroidSpatial();
+    pushToast('View Recentered', 'Android XR spatial anchor reset straight ahead.', 'info');
+  }, [pushToast]);
 
   const setDeviceOrientation = useCallback(
     (mode: 'landscape' | 'portrait' | 'sensor') => {
@@ -694,6 +808,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     capabilities,
     nativeDevice,
     nativeCameraActive,
+    cameraFacing,
+    handTrackingActive,
+    handDetected,
+    handStatus,
     windows,
     focusedWindowId,
     quickSettingsOpen,
@@ -721,6 +839,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     pushToast,
     enableLiveCamera,
     disableLiveCamera,
+    flipCamera,
+    enableHandTracking,
+    disableHandTracking,
+    setHandDetected,
+    recenterSpatial,
     refreshNativeDeviceInfo,
     setDeviceOrientation,
     createVFSFolder,

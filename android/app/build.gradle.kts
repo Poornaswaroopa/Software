@@ -11,8 +11,16 @@ android {
         applicationId = "com.curveos.windar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionCode = 2
+        versionName = "0.2.0-alpha"
+        ndk {
+            // Focus on real Android smartphones/tablets to keep APK lean
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+    }
+
+    androidResources {
+        noCompress += "task"
     }
 
     buildTypes {
@@ -46,6 +54,9 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        jniLibs {
+            useLegacyPackaging = false
+        }
     }
 
     buildFeatures {
@@ -54,8 +65,9 @@ android {
 }
 
 dependencies {
-    // Lean AndroidX footprint aligned with CURVEOS 16 GB ROM efficiency goal
+    // Lean AndroidX footprint + offline on-device MediaPipe HandLandmarker
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
 }

@@ -30,10 +30,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Full-screen immersive native Activity hosting the WindAR transparent interface
- * layered directly above a native Android Camera2 rear-camera passthrough surface.
+ * layered above Camera2 rear/front passthrough, offline MediaPipe HandLandmarker,
+ * and 3-DoF rotation-vector spatial tracking (Android XR-style passthrough VR).
  */
 class MainActivity : ComponentActivity() {
 
@@ -41,19 +43,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var cameraTextureView: TextureView
     private lateinit var webView: WebView
     private lateinit var cameraController: Camera2Controller
+    private lateinit var handTracker: HandTrackerEngine
+    private lateinit var spatialSensor: SpatialSensorController
 
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraWantedAfterPermission = false
+    private var handTrackingWantedAfterPermission = false
+    private var handTrackingActive = false
+    private var cameraActive = false
+    private var pendingFacing = "back"
 
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted && cameraWantedAfterPermission) {
-            cameraWantedAfterPermission = false
-            startCameraInternal()
+        val wantHand = handTrackingWantedAfterPermission
+        val wantCam = cameraWantedAfterPermission
+        cameraWantedAfterPermission = false
+        handTrackingWantedAfterPermission = false
+
+        if (granted && (wantCam || wantHand)) {
+            startCameraInternal(pendingFacing)
+            if (wantHand) startHandTrackingInternal()
         } else {
-            cameraWantedAfterPermission = false
-            notifyCameraStateToJs(false, "Camera permission denied; using simulated AR feed.")
+            notifyCameraStateToJs(false, cameraController.currentFacing, "Camera permission denied; using simulated feed.")
+            if (wantHand) notifyHandStatusToJs(false, "Camera permission required for hand tracking.")
         }
     }
 
@@ -87,7 +100,6 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveFullscreen()
 
-        // Root layout: TextureView (Camera2 feed) behind transparent WebView (WindAR UI)
         rootContainer = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -105,10 +117,48 @@ class MainActivity : ComponentActivity() {
             visibility = View.GONE
         }
 
-        cameraController = Camera2Controller(this, cameraTextureView) { active, message ->
+        cameraController = Camera2Controller(this, cameraTextureView) { active, facing, message ->
+            cameraActive = active
             runOnUiThread {
                 cameraTextureView.visibility = if (active) View.VISIBLE else View.GONE
-                notifyCameraStateToJs(active, message)
+                notifyCameraStateToJs(active, facing, message)
+            }
+        }
+
+        handTracker = HandTrackerEngine(
+            context = this,
+            textureView = cameraTextureView,
+            onHandFrame = { frame ->
+                runOnUiThread {
+                    val js = String.format(
+                        Locale.US,
+                        "window.__onCurveOSHandFrame && window.__onCurveOSHandFrame(%b, %.4f, %.4f, %b, %.3f, %.4f, %.4f);",
+                        frame.detected,
+                        frame.x,
+                        frame.y,
+                        frame.pinching,
+                        frame.confidence,
+                        frame.thumbX,
+                        frame.thumbY
+                    )
+                    webView.evaluateJavascript(js, null)
+                }
+            },
+            onStatusChanged = { active, message ->
+                handTrackingActive = active
+                runOnUiThread { notifyHandStatusToJs(active, message) }
+            }
+        )
+
+        spatialSensor = SpatialSensorController(this) { yawDeg, pitchDeg ->
+            runOnUiThread {
+                val js = String.format(
+                    Locale.US,
+                    "window.__onCurveOSSensorPose && window.__onCurveOSSensorPose(%.2f, %.2f);",
+                    yawDeg,
+                    pitchDeg
+                )
+                webView.evaluateJavascript(js, null)
             }
         }
 
@@ -134,6 +184,7 @@ class MainActivity : ComponentActivity() {
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            @Suppress("DEPRECATION")
             databaseEnabled = true
             allowFileAccess = false
             allowContentAccess = true
@@ -150,12 +201,29 @@ class MainActivity : ComponentActivity() {
         webView.addJavascriptInterface(
             CurveOSBridge(
                 activity = this,
-                requestCameraStart = { handleCameraStartRequest() },
+                requestCameraStart = { facing -> handleCameraStartRequest(facing, alsoStartHand = false) },
                 requestCameraStop = {
+                    handTracker.stop()
                     cameraController.stop()
+                    cameraActive = false
                     cameraTextureView.visibility = View.GONE
-                    notifyCameraStateToJs(false, "Simulated camera feed active")
-                }
+                    notifyCameraStateToJs(false, cameraController.currentFacing, "Simulated camera feed active")
+                },
+                requestCameraSwitch = {
+                    val (ok, msg) = cameraController.switchFacing()
+                    JSONObject()
+                        .put("ok", ok)
+                        .put("facing", cameraController.currentFacing)
+                        .put("message", msg)
+                        .toString()
+                },
+                requestHandTrackingStart = { handleCameraStartRequest(cameraController.currentFacing, alsoStartHand = true) },
+                requestHandTrackingStop = {
+                    handTracker.stop()
+                    handTrackingActive = false
+                },
+                requestRecenter = { spatialSensor.recenter() },
+                getExtraStatus = { Triple(cameraController.currentFacing, handTrackingActive, spatialSensor.hasSensor()) }
             ),
             "CurveOSAndroid"
         )
@@ -174,7 +242,6 @@ class MainActivity : ComponentActivity() {
             ): Boolean {
                 if (!request.isForMainFrame) return false
                 val uri = request.url
-                // Keep bundled WindAR app inside WebView; hand off external HTTPS/protocol intents to Android OS
                 return if (uri.host == "appassets.androidplatform.net") {
                     false
                 } else {
@@ -191,7 +258,6 @@ class MainActivity : ComponentActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest?) {
-                // Camera passthrough uses native Camera2 surface directly; deny unmapped WebView requests safely
                 request?.deny()
             }
 
@@ -229,10 +295,12 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
     }
 
-    private fun handleCameraStartRequest(): String {
+    private fun handleCameraStartRequest(facing: String, alsoStartHand: Boolean): String {
+        pendingFacing = if (facing == "front") "front" else "back"
         val hasPerm = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (!hasPerm) {
             cameraWantedAfterPermission = true
+            if (alsoStartHand) handTrackingWantedAfterPermission = true
             runOnUiThread { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
             return JSONObject()
                 .put("ok", false)
@@ -240,26 +308,50 @@ class MainActivity : ComponentActivity() {
                 .put("reason", "Requesting CAMERA permission…")
                 .toString()
         }
-        return startCameraInternal()
+        val camResult = if (!cameraActive || cameraController.currentFacing != pendingFacing) {
+            startCameraInternal(pendingFacing)
+        } else {
+            JSONObject().put("ok", true).put("reason", "Camera already active.").put("permissionRequested", false)
+        }
+        if (alsoStartHand) {
+            val (handOk, handMsg) = startHandTrackingInternal()
+            return JSONObject()
+                .put("ok", handOk)
+                .put("permissionRequested", false)
+                .put("reason", handMsg)
+                .toString()
+        }
+        return camResult.toString()
     }
 
-    private fun startCameraInternal(): String {
-        var result = JSONObject()
-        runOnUiThread {
-            cameraTextureView.visibility = View.VISIBLE
-        }
-        val (ok, msg) = cameraController.start()
+    private fun startCameraInternal(facing: String): JSONObject {
+        runOnUiThread { cameraTextureView.visibility = View.VISIBLE }
+        val (ok, msg) = cameraController.start(facing)
         if (!ok) {
             runOnUiThread { cameraTextureView.visibility = View.GONE }
         }
-        result.put("ok", ok).put("reason", msg).put("permissionRequested", false)
-        return result.toString()
+        return JSONObject().put("ok", ok).put("reason", msg).put("permissionRequested", false)
     }
 
-    private fun notifyCameraStateToJs(active: Boolean, message: String) {
+    private fun startHandTrackingInternal(): Pair<Boolean, String> {
+        val result = handTracker.start()
+        handTrackingActive = result.first
+        return result
+    }
+
+    private fun notifyCameraStateToJs(active: Boolean, facing: String, message: String) {
+        val safeMsg = JSONObject.quote(message)
+        val safeFacing = JSONObject.quote(facing)
+        webView.evaluateJavascript(
+            "window.__onCurveOSCameraState && window.__onCurveOSCameraState($active, $safeMsg, $safeFacing);",
+            null
+        )
+    }
+
+    private fun notifyHandStatusToJs(active: Boolean, message: String) {
         val safeMsg = JSONObject.quote(message)
         webView.evaluateJavascript(
-            "window.__onCurveOSCameraState && window.__onCurveOSCameraState($active, $safeMsg);",
+            "window.__onCurveOSHandStatus && window.__onCurveOSHandStatus($active, $safeMsg);",
             null
         )
     }
@@ -280,6 +372,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         cameraController.onResume()
+        spatialSensor.start()
         webView.onResume()
         webView.evaluateJavascript(
             "window.__onCurveOSDeviceStateChanged && window.__onCurveOSDeviceStateChanged();",
@@ -288,12 +381,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        handTracker.stop()
+        spatialSensor.stop()
         cameraController.onPause()
         webView.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        handTracker.release()
+        spatialSensor.stop()
         cameraController.stop()
         webView.destroy()
         super.onDestroy()

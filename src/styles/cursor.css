@@ -84,6 +84,21 @@
   opacity: 1;
 }
 
+.forefinger-cursor.pinching .forefinger-dot {
+  transform: scale(1.1);
+  background: var(--accent-emerald);
+  opacity: 1;
+}
+
+.forefinger-pinch-ring {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-emerald);
+  pointer-events: none;
+}
+
 .forefinger-stem {
   position: absolute;
   top: 32px;

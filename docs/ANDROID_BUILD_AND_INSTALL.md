@@ -1,9 +1,9 @@
 # CURVEOS Android APK — Build, Install & Testing Guide
 
-**Deliverable**: [`CURVEOS.apk`](../CURVEOS.apk) (`com.curveos.windar`, v`0.1.0-alpha`, `minSdk 26` / Android 8.0+, `targetSdk 35` / Android 15)
+**Deliverable**: [`CURVEOS.apk`](../CURVEOS.apk) (`com.curveos.windar`, v`0.2.0-alpha` / `versionCode 2`, `minSdk 26` / Android 8.0+, `targetSdk 35` / Android 15)
 
-- **File size**: `2.7 MB` (`2,785,815 bytes`)
-- **SHA-256**: `f0536278fb0bbfa5fad728b9155605196607e06b4a66a0b403713401cc09e084`
+- **File size**: `33 MB` (`33,768,633 bytes` — includes offline MediaPipe `hand_landmarker.task` + `arm64-v8a` & `armeabi-v7a` native libs)
+- **SHA-256**: `bfed088c18c65ce2efe77428fe89baa2191195cf3bdffa3aac186390e82661ad`
 - **APK Signature**: Verified with `apksigner` (APK Signature Scheme v2)
 - **Alignment**: Verified with `zipalign -c 4`
 

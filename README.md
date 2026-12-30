@@ -10,7 +10,10 @@
 
 ## Android APK Deliverable (`CURVEOS.apk`)
 
-- **File**: [`CURVEOS.apk`](CURVEOS.apk) (`2.7 MB` / `2,785,815 bytes`, package `com.curveos.windar`, Android 8.0+ / `minSdk 26`, `targetSdk 35`)
+- **File**: [`CURVEOS.apk`](CURVEOS.apk) (`33 MB` / `33,768,633 bytes`, package `com.curveos.windar`, `v0.2.0-alpha` / `versionCode 2`, Android 8.0+ / `minSdk 26`, `targetSdk 35`)
+- **What's New in v0.2.0-alpha**:
+  - **Real On-Device Hand Tracking**: Bundled offline MediaPipe `HandLandmarker` (`hand_landmarker.task`, `arm64-v8a` + `armeabi-v7a`) streaming index fingertip (`#8`) + thumb-index pinch gestures for **hands-free 5.0s dwell control across every app & button**, pinch-to-drag windows, pinch-to-slide sliders, and pinch-to-scroll.
+  - **Android XR–Style VR Passthrough**: Live `Camera2` (Rear/Front flip) remains visible behind the curved 3D VR workspace with a **`DIM` slider (`0%–100%`)** blending camera passthrough into the Sanctuary horizon, plus **3-DoF gyroscope anchoring** and **`Recenter`**.
 - **Verification**: Validated with `aapt2 dump badging`, `apksigner verify` (Signature Scheme v2), and `zipalign -c 4`.
 - **Full Guide**: [Android APK Build, Install & Testing Guide](docs/ANDROID_BUILD_AND_INSTALL.md)
 

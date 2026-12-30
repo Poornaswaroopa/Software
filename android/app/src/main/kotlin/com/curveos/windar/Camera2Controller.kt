@@ -19,13 +19,13 @@ import android.view.TextureView
 import android.view.WindowManager
 
 /**
- * Lightweight native Camera2 passthrough preview rendered behind the transparent WindAR WebView.
- * Uses rear-facing camera when present (fallback to any camera) and reports errors honestly.
+ * Native Camera2 passthrough preview supporting both Rear (Android XR passthrough AR/VR)
+ * and Front (selfie-facing forefinger hand tracking) camera lenses.
  */
 class Camera2Controller(
     private val context: Context,
     private val textureView: TextureView,
-    private val onStateChanged: (active: Boolean, message: String) -> Unit
+    private val onStateChanged: (active: Boolean, facing: String, message: String) -> Unit
 ) {
     private val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
     private var backgroundThread: HandlerThread? = null
@@ -34,6 +34,8 @@ class Camera2Controller(
     private var captureSession: CameraCaptureSession? = null
     private var previewSize: Size = Size(1280, 720)
     private var desiredActive = false
+    var currentFacing: String = "back"
+        private set
 
     private val surfaceListener = object : TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
@@ -56,18 +58,35 @@ class Camera2Controller(
         textureView.surfaceTextureListener = surfaceListener
     }
 
-    fun start(): Pair<Boolean, String> {
+    fun start(facing: String = currentFacing): Pair<Boolean, String> {
+        currentFacing = if (facing == "front") "front" else "back"
         desiredActive = true
-        if (findCameraId() == null) {
+        if (findCameraId(currentFacing) == null) {
             desiredActive = false
             return Pair(false, "No compatible camera hardware detected on this device.")
         }
         startBackgroundThread()
         if (textureView.isAvailable) {
             openCamera(textureView.width, textureView.height)
-            return Pair(true, "Opening Android Camera2 passthrough…")
+            return Pair(true, "Opening Android Camera2 ($currentFacing)…")
         }
-        return Pair(true, "Initializing Camera2 surface…")
+        return Pair(true, "Initializing Camera2 surface ($currentFacing)…")
+    }
+
+    fun switchFacing(): Pair<Boolean, String> {
+        val next = if (currentFacing == "back") "front" else "back"
+        if (findCameraId(next) == null) {
+            return Pair(false, "Alternate camera lens not available on this device.")
+        }
+        currentFacing = next
+        if (desiredActive) {
+            startBackgroundThread()
+            if (textureView.isAvailable) {
+                openCamera(textureView.width, textureView.height)
+            }
+            return Pair(true, "Switched camera to $next lens.")
+        }
+        return Pair(true, "Preferred lens set to $next.")
     }
 
     fun stop() {
@@ -90,13 +109,18 @@ class Camera2Controller(
         }
     }
 
-    private fun findCameraId(): String? {
+    private fun findCameraId(preferredFacing: String): String? {
+        val target = if (preferredFacing == "front") {
+            CameraCharacteristics.LENS_FACING_FRONT
+        } else {
+            CameraCharacteristics.LENS_FACING_BACK
+        }
         return try {
             var fallback: String? = null
             for (id in manager.cameraIdList) {
                 val chars = manager.getCameraCharacteristics(id)
                 val facing = chars.get(CameraCharacteristics.LENS_FACING)
-                if (facing == CameraCharacteristics.LENS_FACING_BACK) {
+                if (facing == target) {
                     return id
                 }
                 if (fallback == null) fallback = id
@@ -113,7 +137,7 @@ class Camera2Controller(
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val choices = map?.getOutputSizes(SurfaceTexture::class.java) ?: return Size(1280, 720)
             choices
-                .filter { it.width <= 1920 && it.height <= 1080 }
+                .filter { it.width <= 1280 && it.height <= 720 }
                 .maxByOrNull { it.width * it.height }
                 ?: choices.firstOrNull()
                 ?: Size(1280, 720)
@@ -124,9 +148,9 @@ class Camera2Controller(
 
     @SuppressLint("MissingPermission")
     private fun openCamera(viewWidth: Int, viewHeight: Int) {
-        val camId = findCameraId()
+        val camId = findCameraId(currentFacing)
         if (camId == null) {
-            onStateChanged(false, "No camera device available.")
+            onStateChanged(false, currentFacing, "No camera device available.")
             return
         }
         previewSize = pickPreviewSize(camId)
@@ -145,19 +169,19 @@ class Camera2Controller(
                     override fun onDisconnected(camera: CameraDevice) {
                         camera.close()
                         cameraDevice = null
-                        onStateChanged(false, "Camera disconnected.")
+                        onStateChanged(false, currentFacing, "Camera disconnected.")
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
                         camera.close()
                         cameraDevice = null
-                        onStateChanged(false, "Camera2 error code: $error")
+                        onStateChanged(false, currentFacing, "Camera2 error code: $error")
                     }
                 },
                 backgroundHandler
             )
         } catch (e: Exception) {
-            onStateChanged(false, e.message ?: "Failed to open Android Camera2.")
+            onStateChanged(false, currentFacing, e.message ?: "Failed to open Android Camera2.")
         }
     }
 
@@ -181,20 +205,21 @@ class Camera2Controller(
                         captureSession = session
                         try {
                             session.setRepeatingRequest(requestBuilder.build(), null, backgroundHandler)
-                            onStateChanged(true, "Live Android Camera2 passthrough active (no SLAM)")
+                            val label = if (currentFacing == "front") "Front Camera" else "Rear Camera"
+                            onStateChanged(true, currentFacing, "Live Android Camera2 ($label) active")
                         } catch (e: Exception) {
-                            onStateChanged(false, e.message ?: "Camera preview request failed.")
+                            onStateChanged(false, currentFacing, e.message ?: "Camera preview request failed.")
                         }
                     }
 
                     override fun onConfigureFailed(session: CameraCaptureSession) {
-                        onStateChanged(false, "Camera2 preview session configuration failed.")
+                        onStateChanged(false, currentFacing, "Camera2 preview session configuration failed.")
                     }
                 },
                 backgroundHandler
             )
         } catch (e: Exception) {
-            onStateChanged(false, e.message ?: "Unable to start Camera2 session.")
+            onStateChanged(false, currentFacing, e.message ?: "Unable to start Camera2 session.")
         }
     }
 

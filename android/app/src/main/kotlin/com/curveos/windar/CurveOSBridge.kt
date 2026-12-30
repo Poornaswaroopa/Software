@@ -26,8 +26,13 @@ import org.json.JSONObject
  */
 class CurveOSBridge(
     private val activity: MainActivity,
-    private val requestCameraStart: () -> String,
-    private val requestCameraStop: () -> Unit
+    private val requestCameraStart: (facing: String) -> String,
+    private val requestCameraStop: () -> Unit,
+    private val requestCameraSwitch: () -> String,
+    private val requestHandTrackingStart: () -> String,
+    private val requestHandTrackingStop: () -> Unit,
+    private val requestRecenter: () -> Unit,
+    private val getExtraStatus: () -> Triple<String, Boolean, Boolean> // (facing, handTrackingActive, hasGyro)
 ) {
     private var currentOrientationLabel: String = "landscape"
 
@@ -77,6 +82,8 @@ class CurveOSBridge(
         val camPermGranted =
             activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
+        val (facing, handActive, hasGyro) = getExtraStatus()
+
         return JSONObject().apply {
             put("manufacturer", Build.MANUFACTURER)
             put("model", Build.MODEL)
@@ -87,6 +94,10 @@ class CurveOSBridge(
             put("densityDpi", dm.densityDpi)
             put("hasCameraHardware", pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
             put("cameraPermissionGranted", camPermGranted)
+            put("cameraFacing", facing)
+            put("handTrackingSupported", true)
+            put("handTrackingActive", handActive)
+            put("hasSpatialGyro", hasGyro)
             put("wifiConnected", wifiConnected)
             put("wifiEnabled", wm?.isWifiEnabled == true)
             put("networkTransport", transport)
@@ -104,7 +115,32 @@ class CurveOSBridge(
 
     @JavascriptInterface
     fun startNativeCamera(): String {
-        return requestCameraStart()
+        return requestCameraStart(getExtraStatus().first)
+    }
+
+    @JavascriptInterface
+    fun startNativeCameraFacing(facing: String): String {
+        return requestCameraStart(facing)
+    }
+
+    @JavascriptInterface
+    fun switchCameraFacing(): String {
+        return requestCameraSwitch()
+    }
+
+    @JavascriptInterface
+    fun startHandTracking(): String {
+        return requestHandTrackingStart()
+    }
+
+    @JavascriptInterface
+    fun stopHandTracking() {
+        activity.runOnUiThread { requestHandTrackingStop() }
+    }
+
+    @JavascriptInterface
+    fun recenterSpatial() {
+        activity.runOnUiThread { requestRecenter() }
     }
 
     @JavascriptInterface

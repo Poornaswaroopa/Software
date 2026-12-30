@@ -13,6 +13,10 @@ export interface NativeDeviceInfo {
   densityDpi: number;
   hasCameraHardware: boolean;
   cameraPermissionGranted: boolean;
+  cameraFacing: 'back' | 'front';
+  handTrackingSupported: boolean;
+  handTrackingActive: boolean;
+  hasSpatialGyro: boolean;
   wifiConnected: boolean;
   wifiEnabled: boolean;
   networkTransport: string;
@@ -34,22 +38,38 @@ export interface NativeLaunchResult {
 
 interface CurveOSAndroidInterface {
   getDeviceInfoJson(): string;
-  startNativeCamera(): string; // JSON { ok, reason, permissionRequested }
+  startNativeCamera(): string;
+  startNativeCameraFacing(facing: string): string;
+  switchCameraFacing(): string;
   stopNativeCamera(): void;
-  launchApp(packageName: string, fallbackUrl: string): string; // JSON NativeLaunchResult
-  launchUri(uri: string, fallbackUrl: string): string; // JSON NativeLaunchResult
-  openSystemSettings(panel: string): boolean; // wifi | bluetooth | sound | display
+  startHandTracking(): string;
+  stopHandTracking(): void;
+  recenterSpatial(): void;
+  launchApp(packageName: string, fallbackUrl: string): string;
+  launchUri(uri: string, fallbackUrl: string): string;
+  openSystemSettings(panel: string): boolean;
   setBrightness(percent: number): void;
   setMusicVolume(percent: number): void;
   setMusicMuted(muted: boolean): void;
-  setOrientation(mode: string): void; // landscape | portrait | sensor
-  haptic(kind: string): void; // tick | activate | cancel
+  setOrientation(mode: string): void;
+  haptic(kind: string): void;
 }
 
 declare global {
   interface Window {
     CurveOSAndroid?: CurveOSAndroidInterface;
-    __onCurveOSCameraState?: (active: boolean, message: string) => void;
+    __onCurveOSCameraState?: (active: boolean, message: string, facing?: string) => void;
+    __onCurveOSHandStatus?: (active: boolean, message: string) => void;
+    __onCurveOSHandFrame?: (
+      detected: boolean,
+      x: number,
+      y: number,
+      pinching: boolean,
+      confidence: number,
+      thumbX: number,
+      thumbY: number,
+    ) => void;
+    __onCurveOSSensorPose?: (yawDeg: number, pitchDeg: number) => void;
     __onCurveOSDeviceStateChanged?: () => void;
   }
 }
@@ -67,21 +87,62 @@ export function getNativeDeviceInfo(): NativeDeviceInfo | null {
   }
 }
 
-export function startAndroidCamera(): { ok: boolean; reason?: string; permissionRequested?: boolean } {
+export function startAndroidCamera(facing?: 'back' | 'front'): {
+  ok: boolean;
+  reason?: string;
+  permissionRequested?: boolean;
+} {
   if (!window.CurveOSAndroid) return { ok: false, reason: 'Not running in CURVEOS Android APK.' };
   try {
-    return JSON.parse(window.CurveOSAndroid.startNativeCamera()) as {
-      ok: boolean;
-      reason?: string;
-      permissionRequested?: boolean;
-    };
+    const raw = facing
+      ? window.CurveOSAndroid.startNativeCameraFacing(facing)
+      : window.CurveOSAndroid.startNativeCamera();
+    return JSON.parse(raw) as { ok: boolean; reason?: string; permissionRequested?: boolean };
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : 'Camera bridge error.' };
   }
 }
 
+export function switchAndroidCameraFacing(): { ok: boolean; facing: 'back' | 'front'; message: string } | null {
+  if (!window.CurveOSAndroid) return null;
+  try {
+    return JSON.parse(window.CurveOSAndroid.switchCameraFacing()) as {
+      ok: boolean;
+      facing: 'back' | 'front';
+      message: string;
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function stopAndroidCamera(): void {
   window.CurveOSAndroid?.stopNativeCamera();
+}
+
+export function startAndroidHandTracking(): {
+  ok: boolean;
+  reason?: string;
+  permissionRequested?: boolean;
+} {
+  if (!window.CurveOSAndroid) return { ok: false, reason: 'On-device MediaPipe hand tracking requires the CURVEOS Android APK.' };
+  try {
+    return JSON.parse(window.CurveOSAndroid.startHandTracking()) as {
+      ok: boolean;
+      reason?: string;
+      permissionRequested?: boolean;
+    };
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : 'Hand tracking bridge error.' };
+  }
+}
+
+export function stopAndroidHandTracking(): void {
+  window.CurveOSAndroid?.stopHandTracking();
+}
+
+export function recenterAndroidSpatial(): void {
+  window.CurveOSAndroid?.recenterSpatial();
 }
 
 export function launchAndroidApp(packageName: string, fallbackUrl: string): NativeLaunchResult | null {

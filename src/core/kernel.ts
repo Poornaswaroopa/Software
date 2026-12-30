@@ -29,8 +29,11 @@ export const DEFAULT_SETTINGS: OSSettings = {
   vr: {
     depthParallax: true,
     ambientHorizon: 'sanctuary-dusk',
-    panelCurveDegrees: 16,
+    panelCurveDegrees: 20,
     showOrbitDock: true,
+    passthroughMode: 'blended',
+    environmentDimmer: 24,
+    gyroAnchoring: true,
   },
   interaction: {
     triggerMode: 'press-hold',
@@ -38,7 +41,9 @@ export const DEFAULT_SETTINGS: OSSettings = {
     showCursorCoordinates: false,
     showHoldReadout: true,
     audioFeedback: false,
-    handTrackingPreferred: false,
+    handTrackingPreferred: true,
+    mirrorHandX: false,
+    pinchGesturesEnabled: true,
   },
   controls: {
     wifiEnabled: true,
