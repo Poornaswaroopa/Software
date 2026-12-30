@@ -15,6 +15,7 @@
   - **Real On-Device Hand Tracking**: Bundled offline MediaPipe `HandLandmarker` (`hand_landmarker.task`, `arm64-v8a` + `armeabi-v7a`) streaming index fingertip (`#8`) + thumb-index pinch gestures for **hands-free 5.0s dwell control across every app & button**, pinch-to-drag windows, pinch-to-slide sliders, and pinch-to-scroll.
   - **Android XR–Style VR Passthrough**: Live `Camera2` (Rear/Front flip) remains visible behind the curved 3D VR workspace with a **`DIM` slider (`0%–100%`)** blending camera passthrough into the Sanctuary horizon, plus **3-DoF gyroscope anchoring** and **`Recenter`**.
 - **Verification**: Validated with `aapt2 dump badging`, `apksigner verify` (Signature Scheme v2), and `zipalign -c 4`.
+- **Standalone Browser Test File**: [`CURVEOS.html`](CURVEOS.html) (`1.83 MB`, self-contained offline HTML — double-click to open directly in any PC browser with no server needed; rebuild with `npm run build:html`).
 - **Full Guide**: [Android APK Build, Install & Testing Guide](docs/ANDROID_BUILD_AND_INSTALL.md)
 
 ```bash

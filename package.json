@@ -11,7 +11,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "audit:storage": "node scripts/measure-storage.mjs",
     "sync:android": "node scripts/sync-android-assets.mjs",
-    "build:android": "npm run build && node scripts/sync-android-assets.mjs"
+    "build:android": "npm run build && node scripts/sync-android-assets.mjs",
+    "build:html": "npm run build && node scripts/build-standalone-html.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
