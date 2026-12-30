@@ -1,0 +1,93 @@
+/*
+ * CURVEOS / WindAR Design Tokens
+ * STRICT VISUAL RULE: ZERO blur effects anywhere (no backdrop-filter, no filter: blur).
+ * Legibility over live/simulated camera feeds comes from precision translucent tinting,
+ * razor-thin optical specular borders, and crisp typographic contrast.
+ */
+
+:root {
+  /* Fonts */
+  --font-display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Liberation Mono', ui-monospace, monospace;
+
+  /* Default optical polarity: tinted-waveguide (transparent, never opaque, zero blur) */
+  --glass-bg: rgba(9, 14, 21, 0.44);
+  --glass-bg-elevated: rgba(9, 14, 21, 0.64);
+  --glass-bg-subtle: rgba(9, 14, 21, 0.24);
+  --glass-bg-hover: rgba(255, 255, 255, 0.12);
+  --glass-bg-active: rgba(132, 216, 232, 0.20);
+
+  /* Crisp optical hairline borders */
+  --border-optical: rgba(255, 255, 255, 0.28);
+  --border-optical-subtle: rgba(255, 255, 255, 0.16);
+  --border-optical-focus: rgba(154, 230, 245, 0.72);
+  --border-dark-edge: rgba(0, 0, 0, 0.28);
+
+  /* Typography colors */
+  --text-primary: #f4f8fb;
+  --text-secondary: rgba(235, 243, 249, 0.78);
+  --text-muted: rgba(214, 228, 238, 0.58);
+  --text-shadow-optical: 0 1px 2px rgba(0, 0, 0, 0.48);
+
+  /* Restrained optical accent (no heavy neon, no purple) */
+  --accent-ice: #8ce0f0;
+  --accent-ice-soft: rgba(140, 224, 240, 0.22);
+  --accent-amber: #f0c27b;
+  --accent-emerald: #7cd6a8;
+  --accent-coral: #ee8c82;
+
+  /* Geometry */
+  --radius-panel: 12px;
+  --radius-window: 10px;
+  --radius-control: 7px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-spatial: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-med: 240ms;
+  --dur-slow: 420ms;
+
+  /* Elevation — crisp, tight edge depth only (no diffuse neon glow) */
+  --shadow-frame: 0 0 0 1px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.28);
+  --shadow-window: 0 0 0 1px rgba(0, 0, 0, 0.22), 0 8px 24px rgba(0, 0, 0, 0.30);
+}
+
+/* Alternate AR Optical Polarities — still strictly transparent & zero blur */
+[data-polarity='clear-optical'] {
+  --glass-bg: rgba(10, 16, 24, 0.22);
+  --glass-bg-elevated: rgba(10, 16, 24, 0.36);
+  --glass-bg-subtle: rgba(10, 16, 24, 0.14);
+  --border-optical: rgba(255, 255, 255, 0.38);
+  --border-optical-subtle: rgba(255, 255, 255, 0.22);
+  --text-shadow-optical: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 1px rgba(0, 0, 0, 0.65);
+}
+
+[data-polarity='high-contrast'] {
+  --glass-bg: rgba(7, 11, 17, 0.68);
+  --glass-bg-elevated: rgba(7, 11, 17, 0.78);
+  --glass-bg-subtle: rgba(7, 11, 17, 0.48);
+  --border-optical: rgba(255, 255, 255, 0.42);
+  --border-optical-subtle: rgba(255, 255, 255, 0.24);
+  --text-primary: #ffffff;
+  --text-secondary: rgba(240, 246, 252, 0.88);
+}
+
+/* VR Sanctuary Mode — calm deep slate-air transparency over horizon */
+[data-mode='vr'] {
+  --glass-bg: rgba(12, 18, 28, 0.36);
+  --glass-bg-elevated: rgba(12, 18, 28, 0.54);
+  --glass-bg-subtle: rgba(12, 18, 28, 0.20);
+  --border-optical: rgba(220, 238, 250, 0.28);
+  --border-optical-focus: rgba(140, 224, 240, 0.8);
+}
+
+/* Sports Mode — crisp high-visibility field clarity (zero health widgets) */
+[data-mode='sports'] {
+  --glass-bg: rgba(9, 16, 22, 0.46);
+  --glass-bg-elevated: rgba(9, 16, 22, 0.64);
+  --accent-ice: #8ce8c0;
+  --accent-ice-soft: rgba(140, 232, 192, 0.20);
+  --border-optical-focus: rgba(140, 232, 192, 0.76);
+}

@@ -1,0 +1,164 @@
+/* Forefinger Spatial Cursor & 5-Second Hold Progress Ring */
+
+.curveos-shell.custom-cursor-active,
+.curveos-shell.custom-cursor-active * {
+  cursor: none !important;
+}
+
+.curveos-shell.custom-cursor-active input[type='text'],
+.curveos-shell.custom-cursor-active input[type='url'],
+.curveos-shell.custom-cursor-active input[type='search'],
+.curveos-shell.custom-cursor-active textarea {
+  cursor: text !important;
+}
+
+.forefinger-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  transform: translate3d(-100px, -100px, 0);
+  will-change: transform;
+}
+
+.forefinger-reticle {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.forefinger-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 54px;
+  height: 54px;
+  transform: rotate(-90deg);
+}
+
+.forefinger-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 1.5;
+}
+
+.forefinger-ring-progress {
+  fill: none;
+  stroke: var(--accent-ice);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: stroke var(--dur-fast);
+}
+
+.forefinger-ring-progress.cancelled {
+  stroke: var(--accent-coral);
+}
+
+.forefinger-ring-progress.completed {
+  stroke: var(--accent-emerald);
+}
+
+.forefinger-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(10, 18, 28, 0.8);
+  opacity: 0.72;
+  transition: transform var(--dur-fast) var(--ease-spatial), background var(--dur-fast), opacity var(--dur-fast);
+}
+
+.forefinger-cursor.over-target .forefinger-dot {
+  transform: scale(1.22);
+  background: var(--accent-ice);
+  opacity: 0.92;
+}
+
+.forefinger-cursor.holding .forefinger-dot {
+  transform: scale(0.84);
+  background: var(--accent-ice);
+  opacity: 1;
+}
+
+.forefinger-stem {
+  position: absolute;
+  top: 32px;
+  left: 33px;
+  width: 12px;
+  height: 1.5px;
+  transform: rotate(52deg);
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  opacity: 0.62;
+}
+
+.forefinger-hud {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(8, 13, 20, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  text-shadow: var(--text-shadow-optical);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.forefinger-hud.active {
+  border-color: var(--border-optical-focus);
+  color: var(--accent-ice);
+}
+
+.forefinger-hud.cancelled {
+  border-color: rgba(238, 140, 130, 0.7);
+  color: var(--accent-coral);
+}
+
+/* HoldAction interactive surface feedback */
+.hold-target {
+  position: relative;
+  overflow: hidden;
+}
+
+.hold-target-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent-ice);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.hold-target.is-holding {
+  border-color: var(--border-optical-focus) !important;
+  background: var(--glass-bg-active) !important;
+}
+
+.hold-target-badge {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(8, 14, 22, 0.76);
+  color: var(--accent-ice);
+  border: 1px solid rgba(140, 224, 240, 0.45);
+  pointer-events: none;
+  z-index: 5;
+}
